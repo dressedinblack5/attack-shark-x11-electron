@@ -1,16 +1,19 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-GITHUB_REPO="dressedinblack5/attack-shark-x11-electron"
+PROJECT="dressedinblack/attack-shark-x11-electron"
 APP_NAME="attack-shark-x11"
 UDEV_RULES="/etc/udev/rules.d/99-${APP_NAME}.rules"
 
 # build from source — no prebuilt releases
-TAG=$(curl -fsSL "https://api.github.com/repos/${GITHUB_REPO}/releases/latest" 2>/dev/null \
-	| grep -o '"tag_name": *"[^"]*"' | head -1 | cut -d'"' -f4 2>/dev/null || true)
-# if no releases exist, use HEAD
+TAG=$(curl -fsSL "https://gitlab.com/api/v4/projects/dressedinblack%2Fattack-shark-x11-electron/repository/tags?per_page=1" 2>/dev/null \
+	| grep -o '"name":"[^"]*"' | head -1 | cut -d'"' -f4 || true)
+# if no tags exist, use HEAD
 REF=${TAG:-main}
-TAR_URL="https://github.com/${GITHUB_REPO}/archive/${REF}.tar.gz"
+TAR_URL="https://gitlab.com/${PROJECT}/-/archive/${REF}/attack-shark-x11-electron-${REF}.tar.gz"
+# repo is private — reuse GITLAB_TOKEN if exported, else rely on stored credentials
+AUTH=()
+[ -n "${GITLAB_TOKEN:-}" ] && AUTH=(-H "PRIVATE-TOKEN: ${GITLAB_TOKEN}")
 
 # --- helpers -----------------------------------------------------------
 
@@ -85,7 +88,7 @@ build_from_source() {
 	cd "$tmp_dir"
 
 	yellow "Downloading source …"
-	curl -fsSL "$TAR_URL" -o source.tar.gz
+	curl -fsSL "${AUTH[@]}" "$TAR_URL" -o source.tar.gz
 	tar xzf source.tar.gz
 	cd attack-shark-x11-* 2>/dev/null || cd */ 2>/dev/null
 

@@ -9,13 +9,13 @@
 		"url": ""
 	},
 	"license": "MIT",
-	"homepage": "https://github.com/dressedinblack5/attack-shark-x11-electron#readme",
+	"homepage": "https://gitlab.com/dressedinblack/attack-shark-x11-electron#readme",
 	"repository": {
 		"type": "git",
-		"url": "git+https://github.com/dressedinblack5/attack-shark-x11-electron.git"
+		"url": "git+https://gitlab.com/dressedinblack/attack-shark-x11-electron.git"
 	},
 	"bugs": {
-		"url": "https://github.com/dressedinblack5/attack-shark-x11-electron/issues"
+		"url": "https://gitlab.com/dressedinblack/attack-shark-x11-electron/-/issues"
 	},
 	"keywords": [
 		"attack-shark",

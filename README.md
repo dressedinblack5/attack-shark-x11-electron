@@ -2,7 +2,6 @@
 
 ![Attack Shark X11 Gaming Mouse](assets/shark-x11-electron.png)
 
-[![license](https://img.shields.io/github/license/dressedinblack5/attack-shark-x11-electron.svg)](LICENSE)
 [![Bun](https://img.shields.io/badge/Bun-%23000000.svg?style=flat&logo=bun&logoColor=white)](https://bun.sh)
 
 A cross-platform desktop app to configure your **Attack Shark X11** gaming mouse — DPI, macros, lighting, polling rate, and more. Built with Electron + Vue 3.
@@ -14,7 +13,8 @@ Fork of [HarukaYamamoto0's driver](https://github.com/HarukaYamamoto0) with a ne
 ## Quick Install
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/dressedinblack5/attack-shark-x11-electron/main/install.sh | bash
+git clone https://gitlab.com/dressedinblack/attack-shark-x11-electron.git
+cd attack-shark-x11-electron && ./install.sh
 ```
 
 The script builds the app from source — you only need Bun, Rust, and a C compiler.
@@ -71,32 +71,7 @@ sudo udevadm control --reload-rules && sudo udevadm trigger
 
 ---
 
-## Release v1.4.3 Installation
-
-Pre-built distributions are available for immediate use:
-
-### Linux (AppImage)
-```bash
-# Download from GitHub Releases or use curl
-curl -L https://github.com/dressedinblack5/attack-shark-x11-electron/releases/download/v1.4.3/attack-shark-x11-1.4.3.AppImage -o attack-shark-x11-1.4.3.AppImage
-
-# Make executable
-chmod +x attack-shark-x11-1.4.3.AppImage
-
-# Run
-./attack-shark-x11-1.4.3.AppImage
-```
-
-### Linux (Debian .deb)
-```bash
-# Download from GitHub Releases
-curl -L https://github.com/dressedinblack5/attack-shark-x11-electron/releases/download/v1.4.3/attack-shark-x11-1.4.3.deb -o attack-shark-x11-1.4.3.deb
-
-# Install
-sudo dpkg -i attack-shark-x11-1.4.3.deb
-```
-
-### Verify Installation
+## Verify Installation
 ```bash
 # Check the app is accessible
 attack-shark-x11
@@ -115,7 +90,7 @@ If you haven't set up udev rules (see "Linux Setup (udev)" section), run the app
 Prerequisite: [Bun](https://bun.sh/)
 
 ```bash
-git clone https://github.com/dressedinblack5/attack-shark-x11-electron.git
+git clone https://gitlab.com/dressedinblack/attack-shark-x11-electron.git
 cd attack-shark-x11-electron
 bun install
 bun run package     # outputs to ./dist
@@ -162,7 +137,7 @@ Reverse-engineering effort. PRs welcome for protocol docs, features, or hardware
 
 ## License
 
-MIT © [HarukaYamamoto0](https://github.com/HarukaYamamoto0) (original), [dressedinblack5](https://github.com/dressedinblack5) (fork)
+MIT © [HarukaYamamoto0](https://github.com/HarukaYamamoto0) (original), [dressedinblack](https://gitlab.com/dressedinblack) (fork)
 
 *Not affiliated with Attack Shark. Use at your own risk.*
 
