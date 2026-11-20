@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, reactive, watch, toRaw, shallowRef } from 'vue';
+import { ref, computed, onMounted, onUnmounted, watch, toRaw, shallowRef } from 'vue';
 import { Settings, Zap, Info, ShieldAlert, Keyboard, MousePointer2, Menu, LayoutDashboard } from 'lucide-vue-next';
 
 import UserPreferences from './components/UserPreferences.vue';
@@ -22,7 +22,7 @@ const connectionMode = ref<'Adapter' | 'Wired' | null>(null);
 const deviceModel = ref<'X11' | 'X11SE' | 'R1'>('X11');
 const capabilities = ref<Record<string, boolean>>({});
 const batteryLevel = ref(-1);
-const sidebarCollapsed = ref(false);
+const sidebarCollapsed = ref(window.innerWidth <= 640);
 const { toasts, removeToast } = useToast();
 const { t } = useI18n();
 const preferences = ref({
@@ -34,12 +34,6 @@ const preferences = ref({
 	deepSleepTime: 10,
 	rgb: { r: 255, g: 0, b: 255 },
 });
-const deviceSummary = ref<{
-	ledSpeed: number;
-	lightMode: number;
-	keyResponse: number;
-	rgb: { r: number; g: number; b: number };
-} | null>(null);
 const LIGHT_MODE_I18N: Record<number, string> = {
 	0x00: 'preferences.lightModes.off',
 	0x10: 'preferences.lightModes.static',
@@ -123,7 +117,6 @@ const finalizeConnection = async (mode: number) => {
 	const model = await window.api.getDeviceModel();
 	deviceModel.value = model as 'X11' | 'X11SE' | 'R1';
 	await updateBattery();
-	await fetchSummary();
 	await updateProfiles();
 };
 
@@ -135,14 +128,7 @@ const retryConnection = async () => {
 	}
 };
 
-const fetchSummary = async () => {
-	try {
-		const summary = await window.api.getSummary();
-		deviceSummary.value = summary;
-	} catch (err) {
-		console.error('Failed to fetch summary:', err);
-	}
-};
+const forceRefresh = () => window.location.reload();
 
 const updateBattery = async () => {
 	try {
@@ -211,6 +197,12 @@ onMounted(async () => {
 	}
 	readyForHotplug = true;
 });
+
+const onResize = () => {
+	if (window.innerWidth <= 640) sidebarCollapsed.value = true;
+};
+window.addEventListener('resize', onResize);
+onUnmounted(() => window.removeEventListener('resize', onResize));
 
 // Cache the last-saved settings so we never need to re-read from disk to merge
 let cachedSettings: AppSettings | null = null;
@@ -284,7 +276,7 @@ watch(
 				</template>
 				<button
 					@click="sidebarCollapsed = !sidebarCollapsed"
-					class="p-1.5 rounded-lg hover:bg-[var(--sidebar-hover)] text-[var(--sidebar-text)] transition-colors flex-shrink-0"
+					class="p-1.5 rounded-lg hover:bg-[var(--sidebar-hover)] text-[var(--sidebar-text-footer)] transition-colors flex-shrink-0"
 					:title="sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'"
 				>
 					<Menu class="w-4 h-4" />
@@ -298,8 +290,8 @@ watch(
 						'flex items-center gap-3 px-4 py-2 rounded-lg transition-colors',
 						sidebarCollapsed ? 'justify-center w-10 h-10 p-0' : 'w-full',
 						activeTab === 'overview'
-							? 'bg-shark-primary/20 text-shark-primary'
-							: 'hover:bg-[var(--sidebar-hover)] text-[var(--sidebar-text)]',
+							? 'bg-shark-primary/20 text-[var(--sidebar-text-footer)]'
+							: 'hover:bg-[var(--sidebar-hover)] text-[var(--sidebar-text-footer)]',
 					]"
 					:title="sidebarCollapsed ? 'Overview' : ''"
 				>
@@ -312,8 +304,8 @@ watch(
 						'flex items-center gap-3 px-4 py-2 rounded-lg transition-colors',
 						sidebarCollapsed ? 'justify-center w-10 h-10 p-0' : 'w-full',
 						activeTab === 'preferences'
-							? 'bg-shark-primary/20 text-shark-primary'
-							: 'hover:bg-[var(--sidebar-hover)] text-[var(--sidebar-text)]',
+							? 'bg-shark-primary/20 text-[var(--sidebar-text-footer)]'
+							: 'hover:bg-[var(--sidebar-hover)] text-[var(--sidebar-text-footer)]',
 					]"
 					:title="sidebarCollapsed ? $t('sidebar.preferences') : ''"
 				>
@@ -326,8 +318,8 @@ watch(
 						'flex items-center gap-3 px-4 py-2 rounded-lg transition-colors',
 						sidebarCollapsed ? 'justify-center w-10 h-10 p-0' : 'w-full',
 						activeTab === 'dpi'
-							? 'bg-shark-primary/20 text-shark-primary'
-							: 'hover:bg-[var(--sidebar-hover)] text-[var(--sidebar-text)]',
+							? 'bg-shark-primary/20 text-[var(--sidebar-text-footer)]'
+							: 'hover:bg-[var(--sidebar-hover)] text-[var(--sidebar-text-footer)]',
 					]"
 					:title="sidebarCollapsed ? $t('sidebar.dpi') : ''"
 				>
@@ -335,14 +327,14 @@ watch(
 					<span v-if="!sidebarCollapsed">{{ $t('sidebar.dpi') }}</span>
 				</button>
 				<button
-					v-if="capabilities.macros !== false"
+					v-if="capabilities['macros'] !== false"
 					@click="activeTab = 'macros'"
 					:class="[
 						'flex items-center gap-3 px-4 py-2 rounded-lg transition-colors',
 						sidebarCollapsed ? 'justify-center w-10 h-10 p-0' : 'w-full',
 						activeTab === 'macros'
-							? 'bg-shark-primary/20 text-shark-primary'
-							: 'hover:bg-[var(--sidebar-hover)] text-[var(--sidebar-text)]',
+							? 'bg-shark-primary/20 text-[var(--sidebar-text-footer)]'
+							: 'hover:bg-[var(--sidebar-hover)] text-[var(--sidebar-text-footer)]',
 					]"
 					:title="sidebarCollapsed ? $t('sidebar.macros') : ''"
 				>
@@ -355,8 +347,8 @@ watch(
 						'flex items-center gap-3 px-4 py-2 rounded-lg transition-colors',
 						sidebarCollapsed ? 'justify-center w-10 h-10 p-0' : 'w-full',
 						activeTab === 'device-info'
-							? 'bg-shark-primary/20 text-shark-primary'
-							: 'hover:bg-[var(--sidebar-hover)] text-[var(--sidebar-text)]',
+							? 'bg-shark-primary/20 text-[var(--sidebar-text-footer)]'
+							: 'hover:bg-[var(--sidebar-hover)] text-[var(--sidebar-text-footer)]',
 					]"
 					:title="sidebarCollapsed ? $t('sidebar.deviceInfo') : ''"
 				>
@@ -379,7 +371,7 @@ watch(
 				<div v-else class="text-xs text-[var(--sidebar-text-muted)] italic">
 					{{ $t('connection.disconnected') }}
 				</div>
-				<div class="text-[10px] text-[var(--sidebar-text-dim)] mt-2">v{{ version }}</div>
+				<div class="text-[10px] text-[var(--sidebar-text-footer)] mt-2">v{{ version }}</div>
 			</div>
 		</div>
 
@@ -391,7 +383,7 @@ watch(
 			>
 				<!-- Device icon with subtle glow ring -->
 				<div
-					class="w-24 h-24 bg-[var(--bg-elevated)] rounded-full flex items-center justify-center mb-6 ring-4 ring-shark-primary/10"
+					class="w-24 h-24 bg-[var(--bg-elevated)] border border-[var(--border-color)] rounded-full flex items-center justify-center mb-6"
 				>
 					<MousePointer2 class="w-12 h-12 text-[var(--text-muted)]" />
 				</div>
@@ -458,7 +450,7 @@ watch(
 
 				<!-- Force refresh link -->
 				<button
-					@click="window.location.reload()"
+					@click="forceRefresh"
 					class="mt-8 text-xs text-[var(--text-muted)] hover:text-[var(--text-secondary)] flex items-center gap-1 transition-colors"
 					aria-label="Force refresh the application"
 				>
@@ -529,17 +521,21 @@ watch(
 
 					<!-- DPI Content -->
 					<div v-if="activeTab === 'dpi'">
-						<DpiSettings :isConnected="isConnected" :deviceModel="deviceModel" />
+						<DpiSettings
+							:isConnected="isConnected"
+							:deviceModel="deviceModel"
+							:key="deviceModel ?? connectionMode"
+						/>
 					</div>
 
 					<!-- Macros Content -->
 					<div v-if="activeTab === 'macros'">
-						<MacroSettings :isConnected="isConnected" />
+						<MacroSettings :isConnected="isConnected" :deviceModel="deviceModel" />
 					</div>
 
 					<!-- Device Info Content -->
 					<div v-if="activeTab === 'device-info'">
-						<DeviceInfo :isConnected="isConnected" />
+						<DeviceInfo :isConnected="isConnected" :key="connectionMode ?? 'unknown'" />
 					</div>
 				</div>
 			</Transition>
