@@ -3,11 +3,28 @@ import { defineConfig, globalIgnores } from 'eslint/config';
 import globals from 'globals';
 import tseslint from 'typescript-eslint';
 import prettier from 'eslint-config-prettier';
+import vueParser from 'vue-eslint-parser';
 
 export default defineConfig([
 	globalIgnores(['**/.*', '**/*.json', 'dist/', 'build/', 'node_modules/', 'out/', '*.yml']),
 	js.configs.recommended,
 	...tseslint.configs.recommended,
+	{
+		files: ['**/*.vue'],
+		languageOptions: {
+			parser: vueParser,
+			parserOptions: {
+				ecmaVersion: 'latest',
+				sourceType: 'module',
+				parser: tseslint.parser,
+			},
+			globals: globals.browser,
+		},
+		rules: {
+			'no-undef': 'off',
+			'no-useless-assignment': 'off',
+		},
+	},
 	{
 		files: ['**/*.{js,mjs,cjs,ts,mts,cts}'],
 		languageOptions: {
