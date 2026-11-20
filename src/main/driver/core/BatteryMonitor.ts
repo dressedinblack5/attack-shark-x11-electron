@@ -30,6 +30,8 @@ export class BatteryMonitor extends EventEmitter<BatteryMonitorEvents> {
 		return this.polling;
 	}
 	private pollTimeout: ReturnType<typeof setTimeout> | null = null;
+	private pollPromise: Promise<void> | null = null;
+	private wakePolling: (() => void) | null = null;
 	private readonly headerPrefix: Buffer | null;
 	private readonly extractValue: (data: Buffer) => number;
 
@@ -113,7 +115,7 @@ export class BatteryMonitor extends EventEmitter<BatteryMonitorEvents> {
 	startPolling(): void {
 		if (!this.isOpen() || this.polling) return;
 		this.polling = true;
-		this.pollLoop();
+		this.pollPromise = this.pollLoop();
 	}
 
 	private async pollLoop(): Promise<void> {
@@ -137,7 +139,11 @@ export class BatteryMonitor extends EventEmitter<BatteryMonitorEvents> {
 
 			if (this.polling) {
 				await new Promise<void>((resolve) => {
-					this.pollTimeout = setTimeout(resolve, 100);
+					this.wakePolling = resolve;
+					this.pollTimeout = setTimeout(() => {
+						this.wakePolling = null;
+						resolve();
+					}, 100);
 				});
 			}
 		}
@@ -145,14 +151,17 @@ export class BatteryMonitor extends EventEmitter<BatteryMonitorEvents> {
 
 	stopPolling(): void {
 		this.polling = false;
+		this.wakePolling?.();
+		this.wakePolling = null;
 		if (this.pollTimeout) {
 			clearTimeout(this.pollTimeout);
 			this.pollTimeout = null;
 		}
 	}
 
-	destroy(): void {
+	async destroy(): Promise<void> {
 		this.stopPolling();
 		this.removeAllListeners();
+		await this.pollPromise;
 	}
 }

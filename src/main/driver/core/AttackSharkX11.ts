@@ -108,6 +108,10 @@ export class AttackSharkX11 extends EventEmitter<AttackSharkX11Events> {
 	private logger: Logger;
 	private batteryMonitor: BatteryMonitor | null = null;
 	private cachedUserPreferences: UserPreferencesBuilderOptions | null = null;
+	private cachedVendorId = '';
+	private cachedProductId = '';
+	private cachedBcdDevice = '';
+	private cachedInterfaceCount = 0;
 	private readonly deviceModel: DeviceModel;
 
 	constructor(options: {
@@ -201,6 +205,11 @@ export class AttackSharkX11 extends EventEmitter<AttackSharkX11Events> {
 
 		this.isDeviceOpen = true;
 
+		this.cachedVendorId = `0x${this.device.vendorId.toString(16).padStart(4, '0')}`;
+		this.cachedProductId = `0x${this.device.productId.toString(16).padStart(4, '0')}`;
+		this.cachedBcdDevice = `${this.device.deviceVersionMajor}.${this.device.deviceVersionMinor}`;
+		this.cachedInterfaceCount = this.device.configurations?.length ?? 0;
+
 		const batteryConfig: BatteryMonitorConfig | undefined =
 			this.deviceModel === 'R1'
 				? this.device.productId === 0xfa60
@@ -244,7 +253,7 @@ export class AttackSharkX11 extends EventEmitter<AttackSharkX11Events> {
 		this.removeAllListeners();
 
 		if (this.batteryMonitor) {
-			this.batteryMonitor.destroy();
+			await this.batteryMonitor.destroy();
 		}
 
 		try {
@@ -537,11 +546,11 @@ export class AttackSharkX11 extends EventEmitter<AttackSharkX11Events> {
 			manufacturer: 'Beken',
 			product: this.deviceModel === 'R1' ? 'Attack Shark R1' : 'Attack Shark X11',
 			serialNumber: 'N/A',
-			vendorId: `0x${this.device.vendorId.toString(16).padStart(4, '0')}`,
-			productId: `0x${this.device.productId.toString(16).padStart(4, '0')}`,
-			bcdDevice: `${this.device.deviceVersionMajor}.${this.device.deviceVersionMinor}`,
+			vendorId: this.cachedVendorId,
+			productId: this.cachedProductId,
+			bcdDevice: this.cachedBcdDevice,
 			connectionMode: this.connectionMode === ConnectionMode.Adapter ? 'Wireless (2.4GHz)' : 'Wired (USB)',
-			interfaces: this.device.configurations?.length ?? 0,
+			interfaces: this.cachedInterfaceCount,
 		};
 	}
 }
