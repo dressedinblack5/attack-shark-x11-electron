@@ -24,7 +24,7 @@ const statusMessage = ref('');
 const isError = ref(false);
 const isSaving = ref(false);
 const statusType = computed(() => (isError.value ? 'error' : 'success'));
-const selectedTemplate = ref<MacroName>(templateOptions[0].value);
+const selectedTemplate = ref<MacroName>(templateOptions[0]!.value);
 
 const buttons = computed(() => [
 	{ label: t('macros.buttons.left'), value: 0 },
@@ -56,7 +56,7 @@ const applyMacro = async () => {
 			5: 'dpi',
 		};
 
-		const buttonKey = buttonMap[selectedButton.value];
+		const buttonKey = buttonMap[selectedButton.value]!;
 		macroConfig[buttonKey] = macroTemplates[selectedTemplate.value];
 
 		await window.api.setMacro(macroConfig);

@@ -1,14 +1,11 @@
 <script setup lang="ts">
 import { ref, reactive, computed, onMounted, watch } from 'vue';
-import { useI18n } from 'vue-i18n';
 import { Zap, Target, Sliders } from 'lucide-vue-next';
 import BaseInput from './BaseInput.vue';
 import BaseSlider from './BaseSlider.vue';
 import BaseToggle from './BaseToggle.vue';
 import Card from './Card.vue';
 import StatusMessage from './StatusMessage.vue';
-
-const { t } = useI18n();
 
 const props = defineProps<{
 	isConnected: boolean;
@@ -18,7 +15,7 @@ const props = defineProps<{
 const R1_DEFAULTS = [800, 1600, 3200, 4000, 5000, 12000] as [number, number, number, number, number, number];
 const X11_DEFAULTS = [800, 1600, 2400, 3200, 5000, 22000] as [number, number, number, number, number, number];
 
-const dpiConfig = reactive({
+const dpiConfig: AppSettings['dpiConfig'] = reactive({
 	activeStage: 2,
 	angleSnap: false,
 	ripplerControl: true,
@@ -71,9 +68,12 @@ onMounted(async () => {
 	);
 });
 
+const setActiveStage = (stage: number) => {
+	dpiConfig.activeStage = stage as AppSettings['dpiConfig']['activeStage'];
+};
+
 const statusMessage = ref('');
 const isError = ref(false);
-const isSaving = ref(false);
 const statusType = computed(() => (isError.value ? 'error' : 'success'));
 
 let dpiDebounceTimer: ReturnType<typeof setTimeout>;
@@ -94,34 +94,6 @@ const debouncedApplyDpi = () => {
 			console.error('Auto-save DPI failed:', error);
 		}
 	}, 300);
-};
-
-const applyDpi = async () => {
-	if (!props.isConnected) return;
-
-	isSaving.value = true;
-	statusMessage.value = t('dpi.updating');
-
-	try {
-		const config = {
-			activeStage: dpiConfig.activeStage,
-			angleSnap: dpiConfig.angleSnap,
-			ripplerControl: dpiConfig.ripplerControl,
-			dpiValues: [...dpiConfig.dpiValues],
-		};
-
-		await window.api.setDpi(config);
-		statusMessage.value = t('dpi.applied');
-		setTimeout(() => {
-			statusMessage.value = '';
-		}, 3000);
-	} catch (err: unknown) {
-		const error = err instanceof Error ? err : new Error(String(err));
-		isError.value = true;
-		statusMessage.value = `${t('dpi.error')}: ${error.message}`;
-	} finally {
-		isSaving.value = false;
-	}
 };
 
 // DPI range depends on device model
@@ -177,7 +149,7 @@ const dpiStep = computed(() => (props.deviceModel === 'R1' ? 100 : 50));
 									? 'bg-shark-primary text-white shadow-sm font-bold'
 									: 'bg-[var(--border-card)]/50 text-[var(--text-primary)] opacity-70 hover:opacity-100',
 							]"
-							@click="dpiConfig.activeStage = i"
+							@click="setActiveStage(i)"
 						>
 							{{ i }}
 						</button>
@@ -209,7 +181,7 @@ const dpiStep = computed(() => (props.deviceModel === 'R1' ? 100 : 50));
 									:class="[
 										'w-8 h-8 flex items-center justify-center rounded-full text-sm transition-all',
 										dpiConfig.activeStage === i
-											? 'bg-shark-primary text-white shadow-lg shadow-shark-primary/50 font-bold ring-2 ring-shark-primary ring-offset-2 ring-offset-[var(--bg-card)]'
+											? 'bg-[var(--bg-elevated)] text-shark-primary font-semibold'
 											: 'bg-[var(--border-card)] text-[var(--text-primary)] opacity-50',
 									]"
 								>
@@ -219,7 +191,7 @@ const dpiStep = computed(() => (props.deviceModel === 'R1' ? 100 : 50));
 							<div class="flex items-center gap-2">
 								<BaseInput
 									type="number"
-									v-model.number="dpiConfig.dpiValues[i - 1]"
+									v-model.number="dpiConfig.dpiValues[i - 1]!"
 									:min="dpiMin"
 									:max="dpiMax"
 									:step="dpiStep"
@@ -233,7 +205,7 @@ const dpiStep = computed(() => (props.deviceModel === 'R1' ? 100 : 50));
 
 						<div class="relative">
 							<BaseSlider
-								v-model="dpiConfig.dpiValues[i - 1]"
+								v-model="dpiConfig.dpiValues[i - 1]!"
 								:min="dpiMin"
 								:max="dpiMax"
 								:step="dpiStep"
