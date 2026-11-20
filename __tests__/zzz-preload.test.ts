@@ -39,6 +39,7 @@ describe('preload', () => {
 				'getDeviceModel',
 				'getDeviceCapabilities',
 				'onBatteryUpdated',
+				'onDeviceConnected',
 			];
 
 			for (const method of expectedMethods) {
@@ -66,6 +67,12 @@ describe('preload', () => {
 			expect(source).toContain('ipcRenderer.on');
 			expect(source).toContain('ipcRenderer.removeListener');
 			expect(source).toContain('return () =>');
+		});
+
+		it('should have onDeviceConnected with cleanup function', () => {
+			const source = getSource();
+			expect(source).toContain("ipcRenderer.on('device-connected', handler)");
+			expect(source).toContain("ipcRenderer.removeListener('device-connected', handler)");
 		});
 	});
 

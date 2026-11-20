@@ -56,6 +56,9 @@ declare global {
 			getDeviceModel: () => Promise<'X11' | 'X11SE' | 'R1'>;
 			getDeviceCapabilities: () => Promise<Record<string, boolean>>;
 			onBatteryUpdated: (callback: (level: number) => void) => void;
+			onDeviceConnected: (
+				callback: (device: { mode: number; model: 'X11' | 'X11SE' | 'R1' }) => void,
+			) => () => void;
 		};
 	}
 }

@@ -31,6 +31,14 @@ export const api = {
 		ipcRenderer.on('battery-updated', handler);
 		return () => ipcRenderer.removeListener('battery-updated', handler);
 	},
+	onDeviceConnected: (callback: (device: { mode: number; model: 'X11' | 'X11SE' | 'R1' }) => void): (() => void) => {
+		const handler = (
+			_event: Electron.IpcRendererEvent,
+			device: { mode: number; model: 'X11' | 'X11SE' | 'R1' },
+		): void => callback(device);
+		ipcRenderer.on('device-connected', handler);
+		return () => ipcRenderer.removeListener('device-connected', handler);
+	},
 };
 
 if (process.contextIsolated) {

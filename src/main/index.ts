@@ -2,6 +2,7 @@ import { app, shell, BrowserWindow, ipcMain } from 'electron';
 import { join } from 'path';
 import { electronApp, optimizer, is } from '@electron-toolkit/utils';
 import { AttackSharkX11 } from './driver/index.js';
+import { deviceFromProductId } from './driver/hotplug.js';
 import { ConnectionMode, type DeviceModel } from './driver/types.js';
 import { DpiBuilder, type DpiBuilderOptions } from './driver/protocols/DpiBuilder.js';
 import * as profileManager from './storage/profileManager.js';
@@ -63,6 +64,15 @@ function createWindow(): void {
 app.whenReady().then(() => {
 	// Set app user model id for windows
 	electronApp.setAppUserModelId('com.attackshark.x11');
+
+	usb.addEventListener('connect', (event) => {
+		if (event.device.vendorId !== 0x1d57) return;
+		const device = deviceFromProductId(event.device.productId);
+		if (!device) return;
+		BrowserWindow.getAllWindows().forEach((window) => {
+			window.webContents.send('device-connected', device);
+		});
+	});
 
 	// Default open or close DevTools by F12 in development
 	// and ignore CommandOrControl + R in production.
