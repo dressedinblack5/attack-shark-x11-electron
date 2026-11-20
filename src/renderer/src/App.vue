@@ -57,6 +57,8 @@ const profiles = ref<string[]>([]);
 const connectionError = ref('');
 const activeTab = ref('preferences');
 const lastMode = ref(0xfa60);
+let reconnecting = false;
+let readyForHotplug = false;
 
 const isPermissionError = computed(() => {
 	const msg = connectionError.value.toLowerCase();
@@ -114,6 +116,7 @@ const connectWired = async () => {
 
 const finalizeConnection = async (mode: number) => {
 	isConnected.value = true;
+	lastMode.value = mode;
 	connectionMode.value = mode === 0xfa55 || mode === 0xfa61 ? 'Wired' : 'Adapter';
 	const caps = await window.api.getDeviceCapabilities();
 	capabilities.value = caps;
@@ -157,6 +160,26 @@ onMounted(async () => {
 			batteryLevel.value = level;
 		});
 
+		window.api.onDeviceConnected(async ({ mode, model }) => {
+			if (!readyForHotplug || reconnecting || (isConnected.value && mode === lastMode.value)) return;
+			reconnecting = true;
+			connectionError.value = '';
+			try {
+				const result = await window.api.connectDevice({ model, mode });
+				if (result.success) {
+					await finalizeConnection(mode);
+				} else {
+					connectionError.value = result.error || 'Unknown error';
+				}
+			} catch (err: unknown) {
+				const error = err instanceof Error ? err : new Error(String(err));
+				console.error('Hotplug reconnect failed:', error);
+				connectionError.value = `Connection Error: ${error.message}`;
+			} finally {
+				reconnecting = false;
+			}
+		});
+
 		const settings = await window.api.getSettings();
 		if (settings) {
 			if (settings.lastTab) activeTab.value = settings.lastTab;
@@ -186,6 +209,7 @@ onMounted(async () => {
 	} catch {
 		// silently fail — manual connect is available
 	}
+	readyForHotplug = true;
 });
 
 // Cache the last-saved settings so we never need to re-read from disk to merge
