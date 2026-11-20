@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, onMounted } from 'vue';
+import { ref, onMounted, type Component } from 'vue';
 import { Moon, Sun, Coffee } from 'lucide-vue-next';
 
 type Theme = 'dark' | 'light' | 'cappuccino';
@@ -12,7 +12,7 @@ const themeClasses: Record<Theme, string> = {
 	cappuccino: 'text-[var(--shark-primary)]',
 };
 
-const themeIcons: Record<Theme, any> = {
+const themeIcons: Record<Theme, Component> = {
 	dark: Moon,
 	light: Sun,
 	cappuccino: Coffee,
@@ -48,6 +48,6 @@ onMounted(() => {
 		class="p-2 rounded-lg transition-all hover:bg-[var(--sidebar-hover)]"
 		:title="'Switch to ' + themes[(themeIndex + 1) % themes.length]"
 	>
-		<component :is="themeIcons[themes[themeIndex]]" :class="['w-5 h-5', themeClasses[themes[themeIndex]]]" />
+		<component :is="themeIcons[themes[themeIndex]!]" :class="['w-5 h-5', themeClasses[themes[themeIndex]!]]" />
 	</button>
 </template>

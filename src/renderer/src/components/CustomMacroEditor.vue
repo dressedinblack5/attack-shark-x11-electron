@@ -8,14 +8,7 @@ import BaseInput from './BaseInput.vue';
 import Card from './Card.vue';
 import StatusMessage from './StatusMessage.vue';
 import { KeyCode } from '../../../shared/macro-templates.js';
-import {
-	MacroMode,
-	Button,
-	MouseMacroEvent,
-	MAX_MACRO_EVENTS,
-	MAX_DELAY_MS,
-	MAX_REPEAT_COUNT,
-} from '../../../shared/macro-types.js';
+import { MacroMode, Button, MouseMacroEvent, MAX_MACRO_EVENTS, MAX_DELAY_MS } from '../../../shared/macro-types.js';
 
 const props = defineProps<{
 	isConnected: boolean;
@@ -102,6 +95,9 @@ const removeEvent = (id: string) => {
 };
 
 const handleKeyDown = (event: KeyboardEvent) => {
+	const target = event.target;
+	if (target instanceof HTMLElement && (target.isContentEditable || target.matches('input, textarea, select')))
+		return;
 	if (event.key === 'Enter' && !isAtEventLimit.value) {
 		addEvent();
 	}

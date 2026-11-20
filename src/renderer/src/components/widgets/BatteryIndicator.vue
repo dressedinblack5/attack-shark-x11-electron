@@ -10,7 +10,6 @@ const props = withDefaults(
 );
 
 const percent = computed(() => Math.max(0, Math.min(100, props.level)));
-const isPlugged = computed(() => props.level < 0 && props.connected);
 
 const batteryColor = computed(() => {
 	if (percent.value <= 20) return 'bg-red-500';

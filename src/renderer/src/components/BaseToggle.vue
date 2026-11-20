@@ -1,6 +1,6 @@
 <script setup lang="ts">
 const model = defineModel<boolean>({ required: true });
-const props = withDefaults(
+withDefaults(
 	defineProps<{
 		label?: string;
 		description?: string;
