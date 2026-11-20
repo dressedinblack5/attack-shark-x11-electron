@@ -99,6 +99,7 @@ PKGBUILD
 .omo/
 .playwright-mcp/
 .gemini/
+qa-shots/
 gha-creds-*.json
 
 # Husky (uncomment if you don't want to commit hooks)
