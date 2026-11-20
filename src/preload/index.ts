@@ -1,6 +1,17 @@
 import { contextBridge, ipcRenderer } from 'electron';
 import type { AppSettings } from '../main/storage/settingsManager.js';
 
+interface DeviceInfoData {
+	manufacturer: string;
+	product: string;
+	serialNumber: string;
+	vendorId: string;
+	productId: string;
+	bcdDevice: string;
+	connectionMode: string;
+	interfaces: number;
+}
+
 // Custom APIs for renderer
 export const api = {
 	detectDevice: (): Promise<{ detected: boolean; mode?: number; model?: string }> =>
@@ -20,10 +31,10 @@ export const api = {
 	saveProfile: (name: string, data: unknown): Promise<void> => ipcRenderer.invoke('save-profile', name, data),
 	loadProfile: (name: string): Promise<unknown> => ipcRenderer.invoke('load-profile', name),
 	deleteProfile: (name: string): Promise<void> => ipcRenderer.invoke('delete-profile', name),
-	getSettings: (): Promise<AppSettings | null> => ipcRenderer.invoke('get-settings'),
+	getSettings: (): Promise<AppSettings> => ipcRenderer.invoke('get-settings'),
 	saveSettings: (settings: AppSettings): Promise<void> => ipcRenderer.invoke('save-settings', settings),
 	getSummary: (): Promise<unknown> => ipcRenderer.invoke('get-summary'),
-	getDeviceInfo: (): Promise<unknown> => ipcRenderer.invoke('get-device-info'),
+	getDeviceInfo: (): Promise<DeviceInfoData> => ipcRenderer.invoke('get-device-info'),
 	getDeviceModel: (): Promise<'X11' | 'X11SE' | 'R1'> => ipcRenderer.invoke('get-device-model'),
 	getDeviceCapabilities: (): Promise<Record<string, boolean>> => ipcRenderer.invoke('get-device-capabilities'),
 	onBatteryUpdated: (callback: (level: number) => void): (() => void) => {

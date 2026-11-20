@@ -105,13 +105,14 @@ app.whenReady().then(() => {
 				windows.forEach((w) => w.webContents.send('battery-updated', level));
 			});
 
+			// eslint-disable-next-line require-atomic-updates
+			driver = newDriver;
+			deviceModel = model;
+
 			if (oldDriver) {
 				await oldDriver.close();
 			}
 
-			// eslint-disable-next-line require-atomic-updates
-			driver = newDriver;
-			deviceModel = model;
 			return { success: true };
 		} catch (error: unknown) {
 			const err = error instanceof Error ? error : new Error(String(error));
