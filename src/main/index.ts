@@ -3,7 +3,8 @@ import { join } from 'path';
 import { electronApp, optimizer, is } from '@electron-toolkit/utils';
 import { AttackSharkX11 } from './driver/index.js';
 import { deviceFromProductId } from './driver/hotplug.js';
-import { ConnectionMode, type DeviceModel } from './driver/types.js';
+import type { ConnectionMode, DeviceModel } from './driver/types.js';
+import { VENDOR_ID, KNOWN_PRODUCT_IDS, byProductId, capabilitiesFor } from './driver/profiles/index.js';
 import { DpiBuilder, type DpiBuilderOptions } from './driver/protocols/DpiBuilder.js';
 import * as profileManager from './storage/profileManager.js';
 import * as settingsManager from './storage/settingsManager.js';
@@ -66,7 +67,7 @@ app.whenReady().then(() => {
 	electronApp.setAppUserModelId('com.attackshark.x11');
 
 	usb.addEventListener('connect', (event) => {
-		if (event.device.vendorId !== 0x1d57) return;
+		if (event.device.vendorId !== VENDOR_ID) return;
 		const device = deviceFromProductId(event.device.productId);
 		if (!device) return;
 		BrowserWindow.getAllWindows().forEach((window) => {
@@ -191,9 +192,7 @@ app.whenReady().then(() => {
 	ipcMain.handle('get-dpi', () => {
 		if (!driver) throw new Error('Device not connected');
 
-		const isWired =
-			driver.connectionMode === ConnectionMode.Wired || driver.connectionMode === ConnectionMode.R1Wired;
-		if (isWired) {
+		if (driver.transport === 'wired') {
 			return Buffer.alloc(0);
 		}
 
@@ -210,10 +209,7 @@ app.whenReady().then(() => {
 		if (!driver) throw new Error('Device not connected');
 
 		try {
-			const isWired =
-				driver.connectionMode === ConnectionMode.Wired || driver.connectionMode === ConnectionMode.R1Wired;
-
-			if (isWired) {
+			if (driver.transport === 'wired') {
 				if (deviceModel === 'R1') {
 					const cached = driver.getCachedUserPreferences() as UserPreferencesBuilderOptions | null;
 					if (!cached) return null;
@@ -288,13 +284,13 @@ app.whenReady().then(() => {
 
 	ipcMain.handle('set-macro', (_, config: MacroBuilderOptions) => {
 		if (!driver) throw new Error('Device not connected');
-		if (deviceModel === 'R1') throw new Error('Macros not supported on R1');
+		if (!capabilitiesFor(deviceModel).macros) throw new Error(`Macros not supported on ${deviceModel}`);
 		return driver.setMacro(config);
 	});
 
 	ipcMain.handle('set-custom-macro', (_, options: CustomMacroBuilderOptions) => {
 		if (!driver) throw new Error('Device not connected');
-		if (deviceModel === 'R1') throw new Error('Macros not supported on R1');
+		if (!capabilitiesFor(deviceModel).macros) throw new Error(`Macros not supported on ${deviceModel}`);
 
 		if (!currentMacrosBuilder) {
 			currentMacrosBuilder = new MacrosBuilder();
@@ -325,7 +321,7 @@ app.whenReady().then(() => {
 			},
 		) => {
 			if (!driver) throw new Error('Device not connected');
-			if (deviceModel === 'R1') throw new Error('Macros not supported on R1');
+			if (!capabilitiesFor(deviceModel).macros) throw new Error(`Macros not supported on ${deviceModel}`);
 
 			if (!currentMacrosBuilder) {
 				currentMacrosBuilder = new MacrosBuilder();
@@ -347,52 +343,16 @@ app.whenReady().then(() => {
 
 	ipcMain.handle('get-device-model', () => deviceModel);
 
-	ipcMain.handle('get-device-capabilities', () => {
-		if (deviceModel === 'R1') {
-			return {
-				dpi: true,
-				pollingRate: true,
-				battery: true,
-				rgb: false,
-				macros: false,
-				buttonRemap: false,
-				lightMode: false,
-				ledSpeed: false,
-				sleepTime: true,
-				deepSleepTime: true,
-				keyResponse: true,
-				rippleControl: true,
-				angleSnap: true,
-			};
-		}
-		return {
-			dpi: true,
-			pollingRate: true,
-			battery: true,
-			rgb: true,
-			macros: true,
-			buttonRemap: true,
-			lightMode: true,
-			ledSpeed: true,
-			sleepTime: true,
-			deepSleepTime: true,
-			keyResponse: true,
-			rippleControl: true,
-			angleSnap: true,
-		};
-	});
+	ipcMain.handle('get-device-capabilities', () => capabilitiesFor(deviceModel));
 
 	ipcMain.handle('detect-device', async () => {
 		try {
-			const knownPIDs: Array<{ mode: number; model: DeviceModel }> = [
-				{ mode: 0xfa60, model: 'X11' }, // R1, X11SE also use this PID — detected as X11 (same protocol)
-				{ mode: 0xfa55, model: 'X11' },
-				{ mode: 0xfa61, model: 'R1' },
-			];
-			for (const { mode, model } of knownPIDs) {
-				const device = await usb.findDeviceByIds(0x1d57, mode);
+			for (const productId of KNOWN_PRODUCT_IDS) {
+				const profile = byProductId(productId);
+				if (!profile) continue;
+				const device = await usb.findDeviceByIds(VENDOR_ID, productId);
 				if (device) {
-					return { detected: true, mode, model };
+					return { detected: true, mode: productId, model: profile.id };
 				}
 			}
 			return { detected: false };

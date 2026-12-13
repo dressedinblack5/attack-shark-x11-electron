@@ -1,5 +1,7 @@
 import { app } from 'electron';
 import type { StageIndex } from '../driver/protocols/DpiBuilder.js';
+import type { DeviceModel } from '../driver/types.js';
+import { isKnownModel } from '../driver/profiles/index.js';
 import fs from 'fs/promises';
 import path from 'path';
 
@@ -8,7 +10,7 @@ const getSettingsPath = (): string => path.join(app.getPath('userData'), 'settin
 export interface AppSettings {
 	lastTab: string;
 	connectionMode: 'Adapter' | 'Wired';
-	deviceModel: 'X11' | 'X11SE' | 'R1';
+	deviceModel: DeviceModel;
 	language: string;
 	theme: string;
 	preferences: {
@@ -63,7 +65,7 @@ export async function getSettings(): Promise<AppSettings> {
 		return {
 			...DEFAULT_SETTINGS,
 			...saved,
-			deviceModel: saved.deviceModel === 'R1' ? 'R1' : 'X11',
+			deviceModel: isKnownModel(saved.deviceModel) ? saved.deviceModel : 'X11',
 			preferences: {
 				...DEFAULT_SETTINGS.preferences,
 				...saved.preferences,

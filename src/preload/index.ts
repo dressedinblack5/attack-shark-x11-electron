@@ -1,5 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron';
 import type { AppSettings } from '../main/storage/settingsManager.js';
+import type { DeviceModel } from '../main/driver/types.js';
 
 interface DeviceInfoData {
 	manufacturer: string;
@@ -35,18 +36,16 @@ export const api = {
 	saveSettings: (settings: AppSettings): Promise<void> => ipcRenderer.invoke('save-settings', settings),
 	getSummary: (): Promise<unknown> => ipcRenderer.invoke('get-summary'),
 	getDeviceInfo: (): Promise<DeviceInfoData> => ipcRenderer.invoke('get-device-info'),
-	getDeviceModel: (): Promise<'X11' | 'X11SE' | 'R1'> => ipcRenderer.invoke('get-device-model'),
+	getDeviceModel: (): Promise<DeviceModel> => ipcRenderer.invoke('get-device-model'),
 	getDeviceCapabilities: (): Promise<Record<string, boolean>> => ipcRenderer.invoke('get-device-capabilities'),
 	onBatteryUpdated: (callback: (level: number) => void): (() => void) => {
 		const handler = (_event: Electron.IpcRendererEvent, value: number): void => callback(value);
 		ipcRenderer.on('battery-updated', handler);
 		return () => ipcRenderer.removeListener('battery-updated', handler);
 	},
-	onDeviceConnected: (callback: (device: { mode: number; model: 'X11' | 'X11SE' | 'R1' }) => void): (() => void) => {
-		const handler = (
-			_event: Electron.IpcRendererEvent,
-			device: { mode: number; model: 'X11' | 'X11SE' | 'R1' },
-		): void => callback(device);
+	onDeviceConnected: (callback: (device: { mode: number; model: DeviceModel }) => void): (() => void) => {
+		const handler = (_event: Electron.IpcRendererEvent, device: { mode: number; model: DeviceModel }): void =>
+			callback(device);
 		ipcRenderer.on('device-connected', handler);
 		return () => ipcRenderer.removeListener('device-connected', handler);
 	},
