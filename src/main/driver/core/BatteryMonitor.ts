@@ -1,6 +1,7 @@
 import { EventEmitter } from 'node:events';
 import { ConnectionMode, type Logger } from '../types.js';
 import { TimeoutError } from '../errors.js';
+import { X11_BATTERY } from '../profiles/index.js';
 
 export interface BatteryMonitorEvents {
 	batteryChange: [battery: number];
@@ -11,11 +12,6 @@ export interface BatteryMonitorConfig {
 	headerPrefix?: Buffer | null;
 	extractValue?: (data: Buffer) => number;
 }
-
-const X11_BATTERY_CONFIG: Required<Pick<BatteryMonitorConfig, 'headerPrefix' | 'extractValue'>> = {
-	headerPrefix: Buffer.from([0x03, 0x55, 0x40, 0x01]),
-	extractValue: (data: Buffer): number => data[4] ?? 0,
-};
 
 export class BatteryMonitor extends EventEmitter<BatteryMonitorEvents> {
 	private lastBattery: number = -1;
@@ -49,8 +45,8 @@ export class BatteryMonitor extends EventEmitter<BatteryMonitorEvents> {
 		this.connectionMode = connectionMode;
 		this.logger = logger;
 		this.isOpen = isOpen;
-		this.headerPrefix = config?.headerPrefix !== undefined ? config.headerPrefix : X11_BATTERY_CONFIG.headerPrefix;
-		this.extractValue = config?.extractValue ?? X11_BATTERY_CONFIG.extractValue;
+		this.headerPrefix = config?.headerPrefix !== undefined ? config.headerPrefix : X11_BATTERY.headerPrefix;
+		this.extractValue = config?.extractValue ?? X11_BATTERY.extractValue;
 	}
 
 	getBatteryLevel(timeoutMs: number): Promise<number> {
@@ -124,6 +120,10 @@ export class BatteryMonitor extends EventEmitter<BatteryMonitorEvents> {
 				const data = await this.device.nativeTransferIn(this.interruptEndpoint, 2000, 64);
 				if (data) {
 					const buffer = Buffer.from(data);
+					this.logger.debug('battery frame', {
+						endpoint: this.interruptEndpoint,
+						data: buffer.toString('hex'),
+					});
 					this.emit('_internalBatteryData', buffer);
 				}
 			} catch (e) {
