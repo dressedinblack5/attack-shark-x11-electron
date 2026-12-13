@@ -1,3 +1,7 @@
+# STALE — firmware 1.02 capture ("USB Gaming Mouse", iSerial 0, interface 2
+# report descriptor 236 B). The connected mouse reports bcdDevice 1.10.
+# See xenta-usb-gaming-mouse-fw1.10.txt for the current descriptor.
+
 Bus 003 Device 005: ID 1d57:fa55 Xenta USB Gaming Mouse
 Device Descriptor:
   bLength                18
