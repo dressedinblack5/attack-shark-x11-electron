@@ -6,7 +6,12 @@ interface MockDevice {
 	deviceVersionMajor: number;
 	deviceVersionMinor: number;
 	deviceVersionSubminor: number;
-	configurations: Array<{ configurationValue: number; configurationName: string; interfaces: [] }>;
+	serialNumber: string;
+	configurations: Array<{
+		configurationValue: number;
+		configurationName: string;
+		interfaces: Array<{ interfaceNumber: number }>;
+	}>;
 	opened: boolean;
 	open: ReturnType<typeof vi.fn>;
 	close: ReturnType<typeof vi.fn>;
@@ -27,7 +32,19 @@ const createMockDevice = (productId: number): MockDevice => ({
 	deviceVersionMajor: 2,
 	deviceVersionMinor: 0,
 	deviceVersionSubminor: 0,
-	configurations: [{ configurationValue: 1, configurationName: 'Config', interfaces: [] }],
+	serialNumber: 'X11 Mouse-001',
+	configurations: [
+		{
+			configurationValue: 1,
+			configurationName: 'Config',
+			interfaces: [
+				{ interfaceNumber: 0 },
+				{ interfaceNumber: 1 },
+				{ interfaceNumber: 2 },
+				{ interfaceNumber: 3 },
+			],
+		},
+	],
 	opened: false,
 	open: vi.fn().mockResolvedValue(undefined),
 	close: vi.fn().mockResolvedValue(undefined),
@@ -185,6 +202,18 @@ describe('AttackSharkX11', () => {
 			mockAdapterDevice.close.mockRejectedValueOnce(new Error('LIBUSB_ERROR_NOT_FOUND pending request'));
 			await expect(driver.close()).resolves.toBeUndefined();
 		});
+
+		it('should re-attach the kernel driver on close after detaching on open', async () => {
+			const originalPlatform = process.platform;
+			Object.defineProperty(process, 'platform', { value: 'linux' });
+
+			const driver = createDriver();
+			await driver.open();
+			await driver.close();
+
+			expect(mockAdapterDevice.attachKernelDriver).toHaveBeenCalledWith(2);
+			Object.defineProperty(process, 'platform', { value: originalPlatform });
+		});
 	});
 
 	describe('getBatteryLevel()', () => {
@@ -193,6 +222,13 @@ describe('AttackSharkX11', () => {
 			await driver.open();
 			const level = await driver.getBatteryLevel();
 			expect(level).toBe(-1);
+		});
+
+		it('should not poll the battery endpoint in wired mode', async () => {
+			const driver = createDriver(ConnectionMode.Wired);
+			await driver.open();
+
+			expect(mockWiredDevice.nativeTransferIn).not.toHaveBeenCalled();
 		});
 
 		it('should resolve when batteryChange event fires', async () => {
@@ -237,7 +273,8 @@ describe('AttackSharkX11', () => {
 			expect(info.vendorId).toBe('0x1d57');
 			expect(info.productId).toBe('0xfa60');
 			expect(info.connectionMode).toBe('Wireless (2.4GHz)');
-			expect(info.interfaces).toBe(1);
+			expect(info.interfaces).toBe(4);
+			expect(info.serialNumber).toBe('X11 Mouse-001');
 		});
 
 		it('should return Wired connection mode for wired device', async () => {
@@ -247,6 +284,27 @@ describe('AttackSharkX11', () => {
 
 			expect(info.productId).toBe('0xfa55');
 			expect(info.connectionMode).toBe('Wired (USB)');
+		});
+
+		it('should read the serial number once at open, not per call', async () => {
+			const { usb: usbMock } = await import('usb');
+			const device = createMockDevice(0xfa60);
+			let reads = 0;
+			Object.defineProperty(device, 'serialNumber', {
+				get: () => {
+					reads += 1;
+					return 'X11 Mouse-001';
+				},
+			});
+			(usbMock.findDeviceByIds as ReturnType<typeof vi.fn>).mockResolvedValueOnce(device);
+
+			const driver = createDriver();
+			await driver.open();
+			driver.getDeviceInfo();
+			const info = driver.getDeviceInfo();
+
+			expect(reads).toBe(1);
+			expect(info.serialNumber).toBe('X11 Mouse-001');
 		});
 	});
 

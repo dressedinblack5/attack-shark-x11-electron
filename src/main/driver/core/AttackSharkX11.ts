@@ -2,7 +2,7 @@ import { usb } from 'usb';
 import { EventEmitter } from 'node:events';
 import { DeviceError, DriverError, InterfaceError, TimeoutError } from '../errors.js';
 import { CustomMacroBuilder, type CustomMacroBuilderOptions } from '../protocols/CustomMacroBuilder.js';
-import { DpiBuilder, R1_DEFAULT_DPI_VALUES, type DpiBuilderOptions } from '../protocols/DpiBuilder.js';
+import { DpiBuilder, type DpiBuilderOptions } from '../protocols/DpiBuilder.js';
 import { type MacroBuilderOptions, MacrosBuilder } from '../protocols/MacrosBuilder.js';
 import {
 	PollingRateBuilder,
@@ -21,12 +21,16 @@ import {
 	type Logger,
 } from '../types.js';
 const defaultLogger: Logger = {
-	debug: (m, c) => console.debug({ time: new Date().toISOString(), level: 'debug', message: m, context: c }),
+	debug: (m, c) => {
+		if (process.env['ASX_DEBUG'])
+			console.debug({ time: new Date().toISOString(), level: 'debug', message: m, context: c });
+	},
 	info: (m, c) => console.info({ time: new Date().toISOString(), level: 'info', message: m, context: c }),
 	warn: (m, c) => console.warn({ time: new Date().toISOString(), level: 'warn', message: m, context: c }),
 	error: (m, c) => console.error({ time: new Date().toISOString(), level: 'error', message: m, context: c }),
 };
 import { BatteryMonitor, type BatteryMonitorConfig } from './BatteryMonitor.js';
+import { resolveProfile, VENDOR_ID, type DeviceProfile, type DeviceTransport } from '../profiles/index.js';
 
 type USBRequestType = 'standard' | 'class' | 'vendor';
 type USBRecipient = 'device' | 'interface' | 'endpoint' | 'other';
@@ -45,7 +49,8 @@ interface UsbDeviceLike {
 	deviceVersionMajor: number;
 	deviceVersionMinor: number;
 	deviceVersionSubminor: number;
-	configurations: Array<{ configurationValue: number }>;
+	serialNumber?: string | null;
+	configurations: Array<{ configurationValue: number; interfaces: Array<{ interfaceNumber: number }> }>;
 	opened: boolean;
 	open(): Promise<void>;
 	close(): Promise<void>;
@@ -70,9 +75,6 @@ interface UsbDeviceLike {
 	nativeTransferOut(endpointNumber: number, timeout: number, data: Uint8Array): Promise<number>;
 }
 
-const VID = 0x1d57;
-const DEVICE_INTERFACE = 0x02;
-const INTERRUPT_ENDPOINT = 3;
 const CONTROL_TRANSFER_TIMEOUT = 1000;
 
 const REQUEST_TYPES = ['standard', 'class', 'vendor'] as const;
@@ -112,7 +114,10 @@ export class AttackSharkX11 extends EventEmitter<AttackSharkX11Events> {
 	private cachedProductId = '';
 	private cachedBcdDevice = '';
 	private cachedInterfaceCount = 0;
+	private cachedSerialNumber = 'N/A';
+	private detachedKernelDriver = false;
 	private readonly deviceModel: DeviceModel;
+	private readonly profile: DeviceProfile;
 
 	constructor(options: {
 		connectionMode: ConnectionMode;
@@ -129,16 +134,23 @@ export class AttackSharkX11 extends EventEmitter<AttackSharkX11Events> {
 		this.delayMs = options.delayMs ?? 250;
 		this.productId = options.connectionMode;
 		this.deviceModel = options.deviceModel ?? 'X11';
+		this.profile = resolveProfile(this.productId, this.deviceModel);
 	}
 
 	get connectionMode(): ConnectionMode {
 		return this.productId as ConnectionMode;
 	}
 
-	async open(): Promise<void> {
-		this.logger.info(`Searching for USB device VID:${VID.toString(16)} PID:${this.productId.toString(16)}...`);
+	get transport(): DeviceTransport {
+		return this.profile.transport;
+	}
 
-		const device = await usb.findDeviceByIds(VID, this.productId);
+	async open(): Promise<void> {
+		this.logger.info(
+			`Searching for USB device VID:${VENDOR_ID.toString(16)} PID:${this.productId.toString(16)}...`,
+		);
+
+		const device = await usb.findDeviceByIds(VENDOR_ID, this.productId);
 
 		if (!device) {
 			throw new DeviceError(`Device with idProduct ${this.productId} not found`);
@@ -146,7 +158,7 @@ export class AttackSharkX11 extends EventEmitter<AttackSharkX11Events> {
 
 		this.device = device;
 
-		this.logger.info(`Opening USB device VID:${VID.toString(16)} PID:${this.productId.toString(16)}...`);
+		this.logger.info(`Opening USB device VID:${VENDOR_ID.toString(16)} PID:${this.productId.toString(16)}...`);
 
 		try {
 			await device.open();
@@ -163,7 +175,8 @@ export class AttackSharkX11 extends EventEmitter<AttackSharkX11Events> {
 
 		if (process.platform === 'linux') {
 			try {
-				await device.detachKernelDriver(DEVICE_INTERFACE);
+				await device.detachKernelDriver(this.profile.interfaceNumber);
+				this.detachedKernelDriver = true;
 				this.logger.info('Detaching kernel driver...');
 			} catch {
 				// Kernel driver may not be active — that's fine
@@ -183,21 +196,23 @@ export class AttackSharkX11 extends EventEmitter<AttackSharkX11Events> {
 		}
 
 		try {
-			this.logger.info(`Claiming interface ${DEVICE_INTERFACE}...`);
-			await device.claimInterface(DEVICE_INTERFACE);
+			this.logger.info(`Claiming interface ${this.profile.interfaceNumber}...`);
+			await device.claimInterface(this.profile.interfaceNumber);
 		} catch (e: unknown) {
 			const error = e instanceof Error ? e : new Error(String(e));
 			if (error.message.includes('LIBUSB_ERROR_BUSY')) {
-				this.logger.warn(`Interface ${DEVICE_INTERFACE} is already claimed. Attempting to continue...`);
+				this.logger.warn(
+					`Interface ${this.profile.interfaceNumber} is already claimed. Attempting to continue...`,
+				);
 			} else if (error.message.includes('incompatible driver')) {
-				const msg = `Could not claim interface ${DEVICE_INTERFACE}. An incompatible driver (e.g., Windows HID) is installed. Please use Zadig (https://zadig.akeo.ie/) to replace the driver with 'WinUSB' for this device.`;
+				const msg = `Could not claim interface ${this.profile.interfaceNumber}. An incompatible driver (e.g., Windows HID) is installed. Please use Zadig (https://zadig.akeo.ie/) to replace the driver with 'WinUSB' for this device.`;
 				this.logger.error(msg, error);
-				throw new InterfaceError(msg, DEVICE_INTERFACE, { cause: error });
+				throw new InterfaceError(msg, this.profile.interfaceNumber, { cause: error });
 			} else {
-				this.logger.error(`Could not claim interface ${DEVICE_INTERFACE}`, error);
+				this.logger.error(`Could not claim interface ${this.profile.interfaceNumber}`, error);
 				throw new InterfaceError(
-					`Could not claim interface ${DEVICE_INTERFACE}. ${error.message}`,
-					DEVICE_INTERFACE,
+					`Could not claim interface ${this.profile.interfaceNumber}. ${error.message}`,
+					this.profile.interfaceNumber,
 					{ cause: error },
 				);
 			}
@@ -208,24 +223,25 @@ export class AttackSharkX11 extends EventEmitter<AttackSharkX11Events> {
 		this.cachedVendorId = `0x${this.device.vendorId.toString(16).padStart(4, '0')}`;
 		this.cachedProductId = `0x${this.device.productId.toString(16).padStart(4, '0')}`;
 		this.cachedBcdDevice = `${this.device.deviceVersionMajor}.${this.device.deviceVersionMinor}`;
-		this.cachedInterfaceCount = this.device.configurations?.length ?? 0;
+		this.cachedInterfaceCount = (this.device.configurations ?? []).reduce(
+			(total, config) => total + (config.interfaces?.length ?? 0),
+			0,
+		);
+		// Read serial once here: the getter borrows the device mutably, which collides with the battery poller.
+		try {
+			this.cachedSerialNumber = this.device.serialNumber ?? 'N/A';
+		} catch {
+			this.cachedSerialNumber = 'N/A';
+		}
 
-		const batteryConfig: BatteryMonitorConfig | undefined =
-			this.deviceModel === 'R1'
-				? this.device.productId === 0xfa60
-					? {
-							headerPrefix: Buffer.from([0x03, 0x55, 0x40, 0x01]),
-							extractValue: (data: Buffer): number => data[4] ?? 0,
-						}
-					: {
-							headerPrefix: null,
-							extractValue: (data: Buffer): number => (data[4] ?? 0) * 10,
-						}
-				: undefined;
+		const batteryConfig: BatteryMonitorConfig = {
+			headerPrefix: this.profile.battery.headerPrefix,
+			extractValue: this.profile.battery.extractValue,
+		};
 
 		this.batteryMonitor = new BatteryMonitor(
 			this.device,
-			INTERRUPT_ENDPOINT,
+			this.profile.battery.endpoint,
 			() => this.connectionMode,
 			this.logger,
 			() => this.isDeviceOpen,
@@ -242,7 +258,9 @@ export class AttackSharkX11 extends EventEmitter<AttackSharkX11Events> {
 		});
 
 		this.batteryMonitor.setupListeners();
-		this.batteryMonitor.startPolling();
+		if (this.profile.transport === 'wireless') {
+			this.batteryMonitor.startPolling();
+		}
 		this.logger.info('Device ready.');
 	}
 
@@ -257,10 +275,20 @@ export class AttackSharkX11 extends EventEmitter<AttackSharkX11Events> {
 		}
 
 		try {
-			this.logger.info(`Releasing interface ${DEVICE_INTERFACE}...`);
-			await this.device.releaseInterface(DEVICE_INTERFACE);
+			this.logger.info(`Releasing interface ${this.profile.interfaceNumber}...`);
+			await this.device.releaseInterface(this.profile.interfaceNumber);
 		} catch (e) {
 			this.logger.error('Failed to release interface', e);
+		}
+
+		if (process.platform === 'linux' && this.detachedKernelDriver) {
+			try {
+				this.logger.info('Re-attaching kernel driver...');
+				await this.device.attachKernelDriver(this.profile.interfaceNumber);
+			} catch (e) {
+				this.logger.warn('Failed to re-attach kernel driver', e);
+			}
+			this.detachedKernelDriver = false;
 		}
 
 		try {
@@ -299,6 +327,14 @@ export class AttackSharkX11 extends EventEmitter<AttackSharkX11Events> {
 		};
 
 		let result: number | Buffer;
+
+		this.logger.debug('controlTransfer', {
+			direction: isIn ? 'IN' : 'OUT',
+			request: setup.request,
+			value: `0x${setup.value.toString(16)}`,
+			index: setup.index,
+			data: Buffer.isBuffer(options.data) ? options.data.toString('hex') : options.data,
+		});
 
 		if (isIn) {
 			const length = typeof options.data === 'number' ? options.data : 0;
@@ -487,9 +523,7 @@ export class AttackSharkX11 extends EventEmitter<AttackSharkX11Events> {
 
 	resetDpi(): Promise<number> {
 		this.checkIsOpen();
-		const builder =
-			this.deviceModel === 'R1' ? new DpiBuilder({ dpiValues: R1_DEFAULT_DPI_VALUES }) : new DpiBuilder();
-		return this.sendBuilder(builder);
+		return this.sendBuilder(new DpiBuilder({ dpiValues: this.profile.dpiDefaults }));
 	}
 
 	resetMacro(): Promise<number> {
@@ -525,7 +559,7 @@ export class AttackSharkX11 extends EventEmitter<AttackSharkX11Events> {
 		await this.resetDpi();
 		await this.resetUserPreferences();
 		await this.resetPollingRate();
-		if (this.deviceModel !== 'R1') {
+		if (this.profile.caps.macros) {
 			await this.resetMacro();
 			await this.resetCustomMacro();
 		}
@@ -543,9 +577,9 @@ export class AttackSharkX11 extends EventEmitter<AttackSharkX11Events> {
 	} {
 		this.checkIsOpen();
 		return {
-			manufacturer: 'Beken',
-			product: this.deviceModel === 'R1' ? 'Attack Shark R1' : 'Attack Shark X11',
-			serialNumber: 'N/A',
+			manufacturer: this.profile.naming.manufacturer,
+			product: this.profile.naming.product,
+			serialNumber: this.cachedSerialNumber,
 			vendorId: this.cachedVendorId,
 			productId: this.cachedProductId,
 			bcdDevice: this.cachedBcdDevice,
